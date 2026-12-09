@@ -31,9 +31,6 @@ export OBJCOPY=llvm-objcopy
 export OBJDUMP=llvm-objdump
 export STRIP=llvm-strip
 export READELF=llvm-readelf
-# ReSukiSU multi-manager mode works through APK signature matching. Do not pass
-# KSU_MANAGER_PACKAGE, or the kernel filters managers by one package name first.
-unset KSU_MANAGER_PACKAGE
 
 MAKE_ARGS=(
   O="$OUT_DIR"
@@ -54,6 +51,20 @@ MAKE_ARGS=(
 cd "$ROOT_DIR"
 mkdir -p "$OUT_DIR"
 
+# Pin the root implementation so builds do not silently follow a moving branch.
+NOVA_COMMIT="5a3ec4145059ed2c4f22c70a16a28a616e104c33"
+KSU_DIR="$ROOT_DIR/KernelSU"
+if [[ ! -d "$KSU_DIR/.git" && ! -f "$KSU_DIR/.git" ]]; then
+  echo "ERROR: KernelSU submodule is missing; initialize it before building" >&2
+  exit 1
+fi
+git -C "$KSU_DIR" fetch --depth 1 https://github.com/SukiSU-Nova/SukiSU-Nova.git "$NOVA_COMMIT"
+git -C "$KSU_DIR" checkout --detach FETCH_HEAD
+[[ "$(git -C "$KSU_DIR" rev-parse HEAD)" == "$NOVA_COMMIT" ]] || {
+  echo "ERROR: SukiSU Nova commit verification failed" >&2
+  exit 1
+}
+
 make "${MAKE_ARGS[@]}" venus_defconfig
 CONFIG_ARGS=(
   --enable ZRAM \
@@ -73,12 +84,10 @@ CONFIG_ARGS=(
   --enable F2FS_UNFAIR_RWSEM \
   --enable F2FS_CP_OPT \
   --enable KSU \
-  --set-str KSU_FULL_NAME_FORMAT "%TAG_NAME%-%COMMIT_SHA%@%REPO_NAME%" \
-  --enable KSU_MULTI_MANAGER_SUPPORT \
-  --enable KSU_DISABLE_IN_RECOVERY \
-  --disable KSU_TRACEPOINT_HOOK \
-  --disable KSU_MANUAL_HOOK \
   --enable KSU_SUSFS \
+  --enable KSU_SUSFS_INLINE_HOOK \
+  --disable KSU_HACK_ARM64_BRANCH_LINK \
+  --disable KSU_TAMPER_SYSCALL_TABLE \
   --enable KSU_SUSFS_SUS_PATH \
   --enable KSU_SUSFS_SUS_MOUNT \
   --enable KSU_SUSFS_SUS_KSTAT \
@@ -121,9 +130,8 @@ for required_config in \
 done
 for required_config in \
   'CONFIG_KSU=y' \
-  'CONFIG_KSU_MULTI_MANAGER_SUPPORT=y' \
-  'CONFIG_KSU_DISABLE_IN_RECOVERY=y' \
   'CONFIG_KSU_SUSFS=y' \
+  'CONFIG_KSU_SUSFS_INLINE_HOOK=y' \
   'CONFIG_KSU_SUSFS_SUS_PATH=y' \
   'CONFIG_KSU_SUSFS_SUS_MOUNT=y' \
   'CONFIG_KSU_SUSFS_SUS_KSTAT=y' \
@@ -138,12 +146,12 @@ for required_config in \
     exit 1
   }
 done
-grep -q '^# CONFIG_KSU_TRACEPOINT_HOOK is not set$' "$OUT_DIR/.config" || {
-  echo "ERROR: CONFIG_KSU_TRACEPOINT_HOOK must be disabled for this 5.4 tree" >&2
+grep -q '^# CONFIG_KSU_HACK_ARM64_BRANCH_LINK is not set$' "$OUT_DIR/.config" || {
+  echo "ERROR: ARM64 branch-link hook must be disabled when SUSFS inline hooks are selected" >&2
   exit 1
 }
-grep -q '^# CONFIG_KSU_MANUAL_HOOK is not set$' "$OUT_DIR/.config" || {
-  echo "ERROR: CONFIG_KSU_MANUAL_HOOK must be disabled for ReSukiSU SuSFS inline mode" >&2
+grep -q '^# CONFIG_KSU_TAMPER_SYSCALL_TABLE is not set$' "$OUT_DIR/.config" || {
+  echo "ERROR: syscall-table hook must be disabled when SUSFS inline hooks are selected" >&2
   exit 1
 }
 if (( KPM )); then
@@ -165,7 +173,11 @@ rm -f "$OUT_DIR/kernel/config_data" \
 make -j"$JOBS" "${MAKE_ARGS[@]}" Image Image.gz dtbs
 
 if grep -aq 'com\.resukisu\.resukisu' "$OUT_DIR/vmlinux"; then
-  echo "ERROR: manager package restriction is still embedded in vmlinux" >&2
+  echo "ERROR: legacy ReSukiSU manager package restriction is still embedded in vmlinux" >&2
+  exit 1
+fi
+if ! grep -aq 'com\.sukisu\.nova' "$OUT_DIR/vmlinux"; then
+  echo "ERROR: SukiSU Nova manager package name is missing from vmlinux" >&2
   exit 1
 fi
 
@@ -207,9 +219,8 @@ EOF
   echo "TWRP prebuilt kernel updated: $TWRP_DEVICE_DIR/prebuilt/venus/kernel"
 fi
 
-echo "KSU manager package restriction: disabled"
-echo "ReSukiSU multi-manager support: enabled"
-echo "ReSukiSU + SuSFS: enabled"
+echo "SukiSU Nova root with SUSFS inline hooks: enabled"
+echo "Legacy ReSukiSU manager package restriction: disabled"
 echo "KPM: $([[ "$KPM" == 1 ]] && echo enabled || echo disabled)"
 echo "F2FS compression: enabled"
 echo "F2FS performance options: unfair rwsem + checkpoint fsync optimization enabled"
