@@ -65,6 +65,30 @@ git -C "$KSU_DIR" checkout --detach FETCH_HEAD
   exit 1
 }
 
+# The pinned Nova supercall handler targets newer SUSFS UID-filter commands
+# that are absent from this kernel tree's SUSFS v2.1 headers. Preserve the
+# existing SUSFS features and omit only those unsupported optional commands.
+python3 - "$KSU_DIR/kernel/supercall/supercall.c" <<'PYCOMPAT'
+from pathlib import Path
+import sys
+
+source = Path(sys.argv[1])
+text = source.read_text()
+unsupported_cases = (
+    "		case CMD_SUSFS_SET_SUS_PATH_UID_FILTER://n"
+    "			susfs_add_sus_path_uid_filter(arg);\n"
+    "			return 0;\n",
+    "		case CMD_SUSFS_SET_PRIORITY_UID_FILTER://n"
+    "			susfs_set_priority_uid_filter(arg);\n"
+    "			return 0;\n",
+)
+for block in unsupported_cases:
+    if text.count(block) != 1:
+        raise SystemExit("ERROR: unexpected Nova SUSFS compatibility source; refusing an unsafe patch")
+    text = text.replace(block, "", 1)
+source.write_text(text)
+PYCOMPAT
+
 make "${MAKE_ARGS[@]}" venus_defconfig
 CONFIG_ARGS=(
   --enable ZRAM \
@@ -97,6 +121,7 @@ CONFIG_ARGS=(
   --enable KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
   --enable KSU_SUSFS_OPEN_REDIRECT \
   --enable KSU_SUSFS_SUS_MAP \
+  --disable KSU_SUSFS_PRIORITY_UID_FILTER \
   --enable KALLSYMS \
   --enable KALLSYMS_ALL \
   --enable BPF_STREAM_PARSER
