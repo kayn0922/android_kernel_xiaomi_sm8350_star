@@ -70,22 +70,19 @@ git -C "$KSU_DIR" checkout --detach FETCH_HEAD
 # existing SUSFS features and omit only those unsupported optional commands.
 python3 - "$KSU_DIR/kernel/supercall/supercall.c" <<'PYCOMPAT'
 from pathlib import Path
+import re
 import sys
 
 source = Path(sys.argv[1])
 text = source.read_text()
-unsupported_cases = (
-    "		case CMD_SUSFS_SET_SUS_PATH_UID_FILTER://n"
-    "			susfs_add_sus_path_uid_filter(arg);\n"
-    "			return 0;\n",
-    "		case CMD_SUSFS_SET_PRIORITY_UID_FILTER://n"
-    "			susfs_set_priority_uid_filter(arg);\n"
-    "			return 0;\n",
+patterns = (
+    r"\t\tcase CMD_SUSFS_SET_SUS_PATH_UID_FILTER://n//t//t//tsusfs_set_sus_path_uid_filter//(arg//);//n//t//t//treturn 0;\n",
+    r"\t\tcase CMD_SUSFS_SET_PRIORITY_UID_FILTER://n//t//t//tsusfs_set_priority_uid_filter//(arg//);//n//t//t//treturn 0;\n",
 )
-for block in unsupported_cases:
-    if text.count(block) != 1:
+for pattern in patterns:
+    text, count = re.subn(pattern, "", text, count=1)
+    if count != 1:
         raise SystemExit("ERROR: unexpected Nova SUSFS compatibility source; refusing an unsafe patch")
-    text = text.replace(block, "", 1)
 source.write_text(text)
 PYCOMPAT
 
@@ -121,6 +118,7 @@ CONFIG_ARGS=(
   --enable KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
   --enable KSU_SUSFS_OPEN_REDIRECT \
   --enable KSU_SUSFS_SUS_MAP \
+  --disable KSU_SUSFS_PRIORITY_UID_FILTER \
   --disable KSU_SUSFS_PRIORITY_UID_FILTER \
   --enable KALLSYMS \
   --enable KALLSYMS_ALL \
