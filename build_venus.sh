@@ -146,11 +146,11 @@ for required_config in \
     exit 1
   }
 done
-grep -q '^# CONFIG_KSU_HACK_ARM64_BRANCH_LINK is not set$' "$OUT_DIR/.config" || {
+grep -q '^CONFIG_KSU_HACK_ARM64_BRANCH_LINK=y$' "$OUT_DIR/.config" && {
   echo "ERROR: ARM64 branch-link hook must be disabled when SUSFS inline hooks are selected" >&2
   exit 1
 }
-grep -q '^# CONFIG_KSU_TAMPER_SYSCALL_TABLE is not set$' "$OUT_DIR/.config" || {
+grep -q '^CONFIG_KSU_TAMPER_SYSCALL_TABLE=y$' "$OUT_DIR/.config" && {
   echo "ERROR: syscall-table hook must be disabled when SUSFS inline hooks are selected" >&2
   exit 1
 }
