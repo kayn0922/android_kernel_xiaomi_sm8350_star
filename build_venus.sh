@@ -87,8 +87,6 @@ CONFIG_ARGS=(
   --disable KSU_SUSFS \
   --enable KSU_HACK_ARM64_BRANCH_LINK \
   --disable KSU_TAMPER_SYSCALL_TABLE \
-  --disable KSU_SUSFS_PRIORITY_UID_FILTER \
-  --disable KSU_SUSFS_PRIORITY_UID_FILTER \
   --enable KALLSYMS \
   --enable KALLSYMS_ALL \
   --enable BPF_STREAM_PARSER
