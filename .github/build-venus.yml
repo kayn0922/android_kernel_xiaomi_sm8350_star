@@ -1,0 +1,44 @@
+name: Build Venus SukiSU Nova Kernel
+
+on:/n  workflow_dispatch:/n  push:/n    branches:/n      - sukisu-nova-migration
+    paths:/n      - ".github/workflows/build-venus.yml"
+      - "build_venus.sh"
+      - "KernelSU"
+      - ".gitmodules"
+      - "fs/**"
+      - "drivers/**"
+      - "kernel/**"
+      - "security/**"
+      - "arch/arm64/configs/venus_defconfig"
+
+permissions:/n  contents: read
+
+jobs:/n  build:/n    runs-on: ubuntu-22.04
+    timeout-minutes: 360
+    steps:/n      - uses: actions/checkout@v4
+        with:/n          submodules: recursive
+          fetch-depth: 1
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends bc bison build-essential cpio flex git libelf-dev libssl-dev lld llvm python3 python-is-python3 rsync dwarves
+      - name: Verify pinned Nova
+        run: test "$(git -C KernelSU rev-parse HEAD)" = "5a3ec4145059ed2c4f22c70a16a28a616e104c33"
+      - name: Build kernel
+        env:/n          KPM: "1"
+          JOBS: "2"
+        run: ./build_venus.sh
+      - name: Package outputs
+        run: |
+          mkdir -p artifacts
+          cp out-venus-5.4.302-kpm/arch/arm64/boot/Image artifacts/
+          cp out-venus-5.4.302-kpm/arch/arm64/boot/Image.gz artifacts/
+          cp out-venus-5.4.302-kpm/.config artifacts/kernel.config
+          cp out-venus-5.4.302-kpm/vmlinux artifacts/
+          tar -czf artifacts/venus-dtbs.tar.gz -C out-venus-5.4.302-kpm/arch/arm64/boot dtbs
+          sha256sum artifacts/* | tee artifacts/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:/n          name: venus-sukisu-nova-kernel-${{ github.sha }}
+          path: artifacts/
+          if-no-files-found: error
+          retention-days: 14
