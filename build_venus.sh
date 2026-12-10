@@ -51,45 +51,19 @@ MAKE_ARGS=(
 cd "$ROOT_DIR"
 mkdir -p "$OUT_DIR"
 
-# Pin the root implementation so builds do not silently follow a moving branch.
-NOVA_COMMIT="5a3ec4145059ed2c4f22c70a16a28a616e104c33"
+# KernelSU is pinned by the parent repository's gitlink. Use Nova's built-in
+# ARM64 branch-link hook backend because this kernel's SUSFS v2.1 integration
+# lacks symbols required by Nova's newer SUSFS interface.
 KSU_DIR="$ROOT_DIR/KernelSU"
 if [[ ! -d "$KSU_DIR/.git" && ! -f "$KSU_DIR/.git" ]]; then
   echo "ERROR: KernelSU submodule is missing; initialize it before building" >&2
   exit 1
 fi
-git -C "$KSU_DIR" fetch --depth 1 https://github.com/SukiSU-Nova/SukiSU-Nova.git "$NOVA_COMMIT"
-git -C "$KSU_DIR" checkout --detach FETCH_HEAD
+NOVA_COMMIT="5a3ec4145059ed2c4f22c70a16a28a616e104c33"
 [[ "$(git -C "$KSU_DIR" rev-parse HEAD)" == "$NOVA_COMMIT" ]] || {
-  echo "ERROR: SukiSU Nova commit verification failed" >&2
+  echo "ERROR: SukiSU Nova submodule is not pinned to $NOVA_COMMIT" >&2
   exit 1
 }
-
-# The pinned Nova supercall handler targets newer SUSFS UID-filter commands
-# that are absent from this kernel tree's SUSFS v2.1 headers. Preserve the
-# existing SUSFS features and omit only those unsupported optional commands.
-python3 - "$KSU_DIR/kernel/supercall/supercall.c" <<'PYCOMPAT'
-from pathlib import Path
-import re
-import sys
-
-source = Path(sys.argv[1])
-text = source.read_text()
-patterns = (
-    ("CMD_SUSFS_SET_SUS_PATH_UID_FILTER", "susfs_set_sus_path_uid_filter"),
-    ("CMD_SUSFS_SET_PRIORITY_UID_FILTER", "susfs_set_priority_uid_filter"),
-)
-for command, handler in patterns:
-    pattern = (
-        rf"\t\tcase {command}:\n"
-        rf"\t\t\t{handler}\(arg\);\n"
-        rf"\t\t\treturn 0;\n"
-    )
-    text, count = re.subn(pattern, "", text, count=1)
-    if count != 1:
-        raise SystemExit(f"ERROR: unexpected Nova SUSFS compatibility source near {command}")
-source.write_text(text)
-PYCOMPAT
 
 make "${MAKE_ARGS[@]}" venus_defconfig
 CONFIG_ARGS=(
@@ -110,19 +84,9 @@ CONFIG_ARGS=(
   --enable F2FS_UNFAIR_RWSEM \
   --enable F2FS_CP_OPT \
   --enable KSU \
-  --enable KSU_SUSFS \
-  --enable KSU_SUSFS_INLINE_HOOK \
-  --disable KSU_HACK_ARM64_BRANCH_LINK \
+  --disable KSU_SUSFS \
+  --enable KSU_HACK_ARM64_BRANCH_LINK \
   --disable KSU_TAMPER_SYSCALL_TABLE \
-  --enable KSU_SUSFS_SUS_PATH \
-  --enable KSU_SUSFS_SUS_MOUNT \
-  --enable KSU_SUSFS_SUS_KSTAT \
-  --enable KSU_SUSFS_SPOOF_UNAME \
-  --enable KSU_SUSFS_ENABLE_LOG \
-  --enable KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS \
-  --enable KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG \
-  --enable KSU_SUSFS_OPEN_REDIRECT \
-  --enable KSU_SUSFS_SUS_MAP \
   --disable KSU_SUSFS_PRIORITY_UID_FILTER \
   --disable KSU_SUSFS_PRIORITY_UID_FILTER \
   --enable KALLSYMS \
@@ -158,30 +122,21 @@ for required_config in \
 done
 for required_config in \
   'CONFIG_KSU=y' \
-  'CONFIG_KSU_SUSFS=y' \
-  'CONFIG_KSU_SUSFS_INLINE_HOOK=y' \
-  'CONFIG_KSU_SUSFS_SUS_PATH=y' \
-  'CONFIG_KSU_SUSFS_SUS_MOUNT=y' \
-  'CONFIG_KSU_SUSFS_SUS_KSTAT=y' \
-  'CONFIG_KSU_SUSFS_SPOOF_UNAME=y' \
-  'CONFIG_KSU_SUSFS_ENABLE_LOG=y' \
-  'CONFIG_KSU_SUSFS_HIDE_KSU_SUSFS_SYMBOLS=y' \
-  'CONFIG_KSU_SUSFS_SPOOF_CMDLINE_OR_BOOTCONFIG=y' \
-  'CONFIG_KSU_SUSFS_OPEN_REDIRECT=y' \
-  'CONFIG_KSU_SUSFS_SUS_MAP=y'; do
+  'CONFIG_KSU_HACK_ARM64_BRANCH_LINK=y'; do
   grep -q "^$required_config$" "$OUT_DIR/.config" || {
     echo "ERROR: missing $required_config" >&2
     exit 1
   }
 done
-grep -q '^CONFIG_KSU_HACK_ARM64_BRANCH_LINK=y$' "$OUT_DIR/.config" && {
-  echo "ERROR: ARM64 branch-link hook must be disabled when SUSFS inline hooks are selected" >&2
-  exit 1
-}
-grep -q '^CONFIG_KSU_TAMPER_SYSCALL_TABLE=y$' "$OUT_DIR/.config" && {
-  echo "ERROR: syscall-table hook must be disabled when SUSFS inline hooks are selected" >&2
-  exit 1
-}
+for disabled_config in \
+  KSU_SUSFS \
+  KSU_TAMPER_SYSCALL_TABLE; do
+  grep -q "^# CONFIG_${disabled_config} is not set$" "$OUT_DIR/.config" || {
+    echo "ERROR: CONFIG_${disabled_config} must be disabled for the selected hook backend" >&2
+    exit 1
+  }
+done
+
 if (( KPM )); then
   grep -q '^CONFIG_KPM=y$' "$OUT_DIR/.config" || {
     echo "ERROR: CONFIG_KPM is not enabled" >&2
@@ -247,7 +202,7 @@ EOF
   echo "TWRP prebuilt kernel updated: $TWRP_DEVICE_DIR/prebuilt/venus/kernel"
 fi
 
-echo "SukiSU Nova root with SUSFS inline hooks: enabled"
+echo "SukiSU Nova root with ARM64 branch-link hooks: enabled"
 echo "Legacy ReSukiSU manager package restriction: disabled"
 echo "KPM: $([[ "$KPM" == 1 ]] && echo enabled || echo disabled)"
 echo "F2FS compression: enabled"
