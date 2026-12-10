@@ -76,13 +76,18 @@ import sys
 source = Path(sys.argv[1])
 text = source.read_text()
 patterns = (
-    r"\t\tcase CMD_SUSFS_SET_SUS_PATH_UID_FILTER://n//t//t//tsusfs_set_sus_path_uid_filter//(arg//);//n//t//t//treturn 0;\n",
-    r"\t\tcase CMD_SUSFS_SET_PRIORITY_UID_FILTER://n//t//t//tsusfs_set_priority_uid_filter//(arg//);//n//t//t//treturn 0;\n",
+    ("CMD_SUSFS_SET_SUS_PATH_UID_FILTER", "susfs_set_sus_path_uid_filter"),
+    ("CMD_SUSFS_SET_PRIORITY_UID_FILTER", "susfs_set_priority_uid_filter"),
 )
-for pattern in patterns:
+for command, handler in patterns:
+    pattern = (
+        rf"\t\tcase {command}:\n"
+        rf"\t\t\t{handler}\(arg\);\n"
+        rf"\t\t\treturn 0;\n"
+    )
     text, count = re.subn(pattern, "", text, count=1)
     if count != 1:
-        raise SystemExit("ERROR: unexpected Nova SUSFS compatibility source; refusing an unsafe patch")
+        raise SystemExit(f"ERROR: unexpected Nova SUSFS compatibility source near {command}")
 source.write_text(text)
 PYCOMPAT
 
