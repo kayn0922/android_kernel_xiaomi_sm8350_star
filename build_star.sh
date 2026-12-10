@@ -13,9 +13,9 @@ else
 fi
 JOBS="${JOBS:-$(nproc)}"
 if (( KPM )); then
-  DEFAULT_OUT_DIR="$ROOT_DIR/out-venus-5.4.302-kpm"
+  DEFAULT_OUT_DIR="$ROOT_DIR/out-star-5.4.302-kpm"
 else
-  DEFAULT_OUT_DIR="$ROOT_DIR/out-venus-5.4.302"
+  DEFAULT_OUT_DIR="$ROOT_DIR/out-star-5.4.302"
 fi
 OUT_DIR="${OUT_DIR:-$DEFAULT_OUT_DIR}"
 
@@ -51,6 +51,7 @@ MAKE_ARGS=(
 cd "$ROOT_DIR"
 mkdir -p "$OUT_DIR"
 
+# Star device (Xiaomi Mi 11 Ultra, SM8350) kernel build.
 # KernelSU is pinned by the parent repository's gitlink. Use Nova's built-in
 # ARM64 branch-link hook backend because this kernel's SUSFS v2.1 integration
 # lacks symbols required by Nova's newer SUSFS interface.
@@ -65,7 +66,7 @@ NOVA_COMMIT="5a3ec4145059ed2c4f22c70a16a28a616e104c33"
   exit 1
 }
 
-make "${MAKE_ARGS[@]}" venus_defconfig
+make "${MAKE_ARGS[@]}" star_defconfig
 CONFIG_ARGS=(
   --enable ZRAM \
   --enable CRYPTO_LZ4 \
@@ -119,6 +120,7 @@ for required_config in \
   }
 done
 for required_config in \
+  'CONFIG_MACH_XIAOMI_STAR=y' \
   'CONFIG_KSU=y' \
   'CONFIG_KSU_HACK_ARM64_BRANCH_LINK=y'; do
   grep -q "^$required_config$" "$OUT_DIR/.config" || {
@@ -178,16 +180,16 @@ KERNEL_IMAGE_GZ="$OUT_DIR/arch/arm64/boot/Image.gz"
 if [[ -n "${TWRP_DEVICE_DIR:-}" ]]; then
   TWRP_DEVICE_DIR="$(realpath "$TWRP_DEVICE_DIR")"
   if [[ ! -f "$TWRP_DEVICE_DIR/BoardConfig.mk" ||
-        ! -d "$TWRP_DEVICE_DIR/prebuilt/venus" ]]; then
-    echo "ERROR: TWRP_DEVICE_DIR must point to device/xiaomi/venus" >&2
+        ! -d "$TWRP_DEVICE_DIR/prebuilt/star" ]]; then
+    echo "ERROR: TWRP_DEVICE_DIR must point to device/xiaomi/star" >&2
     exit 1
   fi
-  install -m 0644 "$KERNEL_IMAGE" "$TWRP_DEVICE_DIR/prebuilt/venus/kernel"
+  install -m 0644 "$KERNEL_IMAGE" "$TWRP_DEVICE_DIR/prebuilt/star/kernel"
   if [[ -f "$TWRP_DEVICE_DIR/prebuilt/modules.load.recovery" ]]; then
     cp -a "$TWRP_DEVICE_DIR/prebuilt/modules.load.recovery" \
       "$TWRP_DEVICE_DIR/prebuilt/modules.load.recovery.bak"
     cat > "$TWRP_DEVICE_DIR/prebuilt/modules.load.recovery" <<'EOF'
-# This kernel builds the Venus recovery display/touch/charger paths in-tree.
+# This kernel builds the Star recovery display/touch/charger paths in-tree.
 # Do not load stale prebuilt modules from the 5.4.147 TWRP kernel package.
 EOF
   fi
@@ -197,7 +199,7 @@ EOF
       "$TWRP_DEVICE_DIR/BoardConfig.mk"
     echo "TWRP vendor module autoload disabled: $TWRP_DEVICE_DIR/BoardConfig.mk"
   fi
-  echo "TWRP prebuilt kernel updated: $TWRP_DEVICE_DIR/prebuilt/venus/kernel"
+  echo "TWRP prebuilt kernel updated: $TWRP_DEVICE_DIR/prebuilt/star/kernel"
 fi
 
 echo "SukiSU Nova root with ARM64 branch-link hooks: enabled"
@@ -206,5 +208,5 @@ echo "KPM: $([[ "$KPM" == 1 ]] && echo enabled || echo disabled)"
 echo "F2FS compression: enabled"
 echo "F2FS performance options: unfair rwsem + checkpoint fsync optimization enabled"
 echo "Recovery/TWRP KSU userspace hook guard: enabled"
-echo "Image (for TWRP prebuilt/venus/kernel): $KERNEL_IMAGE"
+echo "Image (for TWRP prebuilt/star/kernel): $KERNEL_IMAGE"
 echo "Image.gz: $KERNEL_IMAGE_GZ"
