@@ -1938,8 +1938,6 @@ static int do_execveat_common(int fd, struct filename *filename,
 						     &envp, &flags);
 	}
 orig_flow:
-#elif defined(CONFIG_KSU)
-		ksu_handle_execveat(&fd, &filename, &argv, &envp, &flags);
 #endif
 	hwui_mon_handle_exec(filename);
 	return __do_execve_file(fd, filename, argv, envp, flags, NULL);
