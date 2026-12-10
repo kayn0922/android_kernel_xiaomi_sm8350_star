@@ -46,7 +46,9 @@ jobs:
           cp out-venus-5.4.302-kpm/arch/arm64/boot/Image.gz artifacts/
           cp out-venus-5.4.302-kpm/.config artifacts/kernel.config
           cp out-venus-5.4.302-kpm/vmlinux artifacts/
-          tar -czf artifacts/venus-dtbs.tar.gz -C out-venus-5.4.302-kpm/arch/arm64/boot dtbs
+          DTB_ROOT="out-venus-5.4.302-kpm/arch/arm64/boot/dts"
+          find "$DTB_ROOT" -type f -name "*.dtb" -print -quit | grep -q .
+          find "$DTB_ROOT" -type f -name "*.dtb" -print0 | tar --null -T - -czf artifacts/venus-dtbs.tar.gz
           sha256sum artifacts/* | tee artifacts/SHA256SUMS
       - uses: actions/upload-artifact@v4
         with:
